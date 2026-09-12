@@ -12,6 +12,19 @@ const ENV_PREFIX: &str = "SQLSERVER";
 const CONFIG_DIR_NAME: &str = ".sqlserver-mcp";
 const LOCAL_CONFIG_FILE: &str = "sqlserver-mcp.config.yml";
 
+/// `Config` keys backed by a `bool` field -- see `env_overrides`.
+const BOOL_CONFIG_KEYS: [&str; 2] = ["trust_server_cert", "read_only"];
+/// `Config` keys backed by a numeric field -- see `env_overrides`.
+const NUMERIC_CONFIG_KEYS: [&str; 7] = [
+    "sql_port",
+    "pool_max_size",
+    "rate_limit",
+    "timeout_ms",
+    "cache_size",
+    "retry_attempts",
+    "port",
+];
+
 /// Shares `credential_storage::resolve_home_dir`'s cross-platform lookup
 /// (`HOME`, falling back to `USERPROFILE` on Windows, falling back to `.`)
 /// rather than reading `HOME` directly, so config-file resolution doesn't
@@ -56,16 +69,22 @@ fn env_overrides() -> Map<String, Value> {
         ("read_only", "READ_ONLY"),
     ] {
         if let Ok(value) = std::env::var(format!("{ENV_PREFIX}_{env_suffix}")) {
-            // `read_only` deserializes into a `bool` field, unlike every
-            // other env-sourced value here, which lands in a `String`
-            // field -- inserting the raw string would fail deserialization
-            // (`invalid type: string "false", expected a boolean`) instead
-            // of applying the override, silently defeating the one env var
-            // most likely to be set in production for exactly this field.
-            let parsed = if config_key == "read_only" {
+            // Every env var arrives as a `String`, but several `Config`
+            // fields are `bool`/numeric -- inserting the raw string would
+            // fail deserialization (`invalid type: string "false", expected
+            // a boolean`) instead of applying the override, silently
+            // defeating the env var entirely. Coerce only the fields whose
+            // `Config` type actually needs it; `url`/`auth_method`/etc. stay
+            // strings even when their value happens to look numeric.
+            let parsed = if BOOL_CONFIG_KEYS.contains(&config_key) {
                 value
                     .parse::<bool>()
                     .map(Value::Bool)
+                    .unwrap_or(Value::String(value))
+            } else if NUMERIC_CONFIG_KEYS.contains(&config_key) {
+                value
+                    .parse::<u64>()
+                    .map(|n| Value::Number(n.into()))
                     .unwrap_or(Value::String(value))
             } else {
                 Value::String(value)
@@ -150,5 +169,41 @@ mod tests {
     fn missing_required_fields_report_a_configuration_error() {
         let err = load_config(Map::new()).unwrap_err();
         assert_eq!(err.code(), "CONFIGURATION_ERROR");
+    }
+
+    /// Regression test for a bug where `SQLSERVER_TRUST_SERVER_CERT=true`
+    /// (a plain string, like every env var) failed config loading with
+    /// `invalid type: string "true", expected a boolean` because only
+    /// `read_only` was coerced from string to bool.
+    #[test]
+    fn trust_server_cert_can_be_set_via_env_var() {
+        // SAFETY: tests in this module run single-threaded within this
+        // process (no other test touches these env vars), and the var is
+        // always removed afterward.
+        unsafe {
+            std::env::set_var("SQLSERVER_TRUST_SERVER_CERT", "false");
+        }
+        let result = load_config(base_flags());
+        unsafe {
+            std::env::remove_var("SQLSERVER_TRUST_SERVER_CERT");
+        }
+        let config = result.unwrap();
+        assert!(!config.trust_server_cert);
+    }
+
+    /// Regression test: numeric env vars (e.g. `SQLSERVER_SQL_PORT`) also
+    /// arrive as strings and must coerce into their `u16`/`u32`/`u64` fields
+    /// instead of failing deserialization.
+    #[test]
+    fn numeric_fields_can_be_set_via_env_var() {
+        unsafe {
+            std::env::set_var("SQLSERVER_SQL_PORT", "14332");
+        }
+        let result = load_config(base_flags());
+        unsafe {
+            std::env::remove_var("SQLSERVER_SQL_PORT");
+        }
+        let config = result.unwrap();
+        assert_eq!(config.sql_port, 14332);
     }
 }
