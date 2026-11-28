@@ -10,7 +10,36 @@ change until the project reaches `1.0.0`.
 
 ## [Unreleased]
 
-Nothing since `v0.6.7` (`HEAD` is the release-bump commit itself).
+Nothing since `v0.7.0` (`HEAD` is the release-bump commit itself).
+
+## [0.7.0] - 2026-11-28
+
+### Removed
+
+- **Breaking (library API):** `AuthManager::login` and `QueryCache::clear`,
+  both unused anywhere in the crate. The `sqlserver-mcp` binaries are
+  unaffected.
+
+### Changed
+
+- Minimum supported Rust version is now declared: `rust-version = "1.88"`.
+- `[lints]` in `Cargo.toml`: every `unsafe` block must carry a `// SAFETY:`
+  comment; `dbg!`/`todo!` are denied.
+- `unsafe` blocks cut from 14 to 5. Env-mutating tests now go through one
+  locked `EnvGuard` that restores previous values (fixes races between
+  parallel tests), and the `sqlite-vec` registration has a single entry
+  point, `data::store::register_vec_extension`.
+- Raw EDA extraction output under `docs/sqlserver-eda-openapi-pipeline/data/`
+  is tracked as `<version>.tar.zst` archives (~2.5 MB total instead of
+  ~119 MB); `scripts/data_archive.sh` packs and unpacks it.
+
+### Added
+
+- CI on macOS alongside Linux, an MSRV check, a `cargo-llvm-cov` coverage
+  job, and a gitleaks secret scan.
+- `SECURITY.md`.
+- README: compatibility matrix, minimum SQL Server permissions, MCP client
+  connection examples.
 
 ## [0.6.7] - 2026-07-26
 
