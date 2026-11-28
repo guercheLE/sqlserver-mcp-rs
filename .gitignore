@@ -43,3 +43,7 @@ dhat-heap.json
 .mcpify/*
 !.mcpify/versions.json
 !.mcpify/settings.yaml
+
+# Raw EDA extraction output: only the compressed data/<version>.tar.zst is
+# tracked (see docs/sqlserver-eda-openapi-pipeline/scripts/data_archive.sh).
+docs/sqlserver-eda-openapi-pipeline/data/*/

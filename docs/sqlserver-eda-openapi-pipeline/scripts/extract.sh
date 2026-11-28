@@ -83,4 +83,7 @@ for db in master msdb model; do
   run_sql_fmtonly "$db" "resultset_fmtonly.sql" "${outdir}/${db}.resultset_fmtonly.txt"
 done
 
-echo "done: ${outdir}/*"
+# Refresh the tracked, compressed copy (data/<version>/ itself is gitignored).
+scripts/data_archive.sh pack "$version"
+
+echo "done: ${outdir}/* (packed into data/${version}.tar.zst)"

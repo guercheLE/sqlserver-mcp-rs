@@ -103,7 +103,7 @@ directly instead of being inferred from documentation.
   metadata completeness, caps to the top 500, and adds the synthetic
   `execution_database` parameter to every operation. See the script's own
   module docstring and this file's "OpenAPI mapping convention" below.
-- `data/<version>/` — raw EDA extraction output from `scripts/extract.sh`. Tracked in git (not gitignored, despite the size) so `tools/generate_openapi.py` can be re-run and cross-checked without a live SQL Server instance on hand.
+- `data/<version>.tar.zst` — raw EDA extraction output from `scripts/extract.sh`, tracked in git in compressed form (~600 KB per version instead of ~30 MB of JSON/text) so `tools/generate_openapi.py` can be re-run and cross-checked without a live SQL Server instance on hand. `scripts/data_archive.sh unpack` expands it into `data/<version>/` (gitignored; `regenerate_mcp_server.sh` does this automatically), and `extract.sh` re-packs it after each extraction.
 - `openapi/<version>/combined.yaml` — generated output (one file per version; no more per-database files or a separate merge step).
 
 ## OpenAPI mapping convention

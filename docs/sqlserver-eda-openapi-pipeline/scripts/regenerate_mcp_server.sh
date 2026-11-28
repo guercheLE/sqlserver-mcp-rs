@@ -71,6 +71,9 @@ fi
 # shellcheck disable=SC1091
 source .venv/bin/activate
 
+# data/<version>/ is gitignored; the tracked form is data/<version>.tar.zst.
+scripts/data_archive.sh unpack "${VERSIONS[@]}"
+
 for version in "${VERSIONS[@]}"; do
   echo "== $version: generating combined.yaml (master/msdb/model, deduplicated) =="
   python3 tools/generate_openapi.py "$version"
