@@ -73,13 +73,6 @@ impl AuthManager {
         }
     }
 
-    pub async fn login(&mut self, config: &AuthConfig) -> anyhow::Result<Credentials> {
-        let credentials = self.strategy.authenticate(config).await?;
-        self.cached_credentials = Some(credentials.clone());
-        save_credential(CREDENTIAL_ACCOUNT, &serde_json::to_string(&credentials)?)?;
-        Ok(credentials)
-    }
-
     /// Seeds in-memory credentials directly, bypassing OS-keychain/file
     /// storage entirely — for tests (which must never touch the real OS
     /// keychain as a side effect of running) and for callers that already

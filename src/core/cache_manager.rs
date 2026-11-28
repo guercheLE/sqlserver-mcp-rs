@@ -51,10 +51,6 @@ impl<T: Clone> QueryCache<T> {
             },
         );
     }
-
-    pub fn clear(&self) {
-        self.store.lock().unwrap().clear();
-    }
 }
 
 impl<T: Clone> Default for QueryCache<T> {
