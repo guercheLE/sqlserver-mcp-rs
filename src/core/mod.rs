@@ -16,3 +16,5 @@ pub mod otel;
 pub mod rate_limiter;
 pub mod sanitizer;
 pub mod shutdown_handler;
+#[cfg(test)]
+pub(crate) mod test_env;

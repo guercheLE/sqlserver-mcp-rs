@@ -727,15 +727,8 @@ mod tests {
         let mut body = Map::new();
         body.insert("id".to_string(), Value::from(1));
         for kind in ["SQL_SCALAR_FUNCTION", "SQL SCALAR FUNCTION"] {
-            let (sql, bound) = build_statement(
-                "dbo",
-                "widget_price",
-                Some(kind),
-                &params,
-                &body,
-                None,
-            )
-            .unwrap();
+            let (sql, bound) =
+                build_statement("dbo", "widget_price", Some(kind), &params, &body, None).unwrap();
             assert_eq!(sql, "SELECT [dbo].[widget_price](@P1)");
             assert_eq!(bound.len(), 1);
         }
@@ -938,8 +931,12 @@ mod tests {
     #[test]
     fn resolve_execution_database_is_none_when_nothing_is_configured_or_supplied() {
         assert_eq!(
-            resolve_execution_database(&Map::new(), &no_execution_database_schema(), &test_config())
-                .unwrap(),
+            resolve_execution_database(
+                &Map::new(),
+                &no_execution_database_schema(),
+                &test_config()
+            )
+            .unwrap(),
             None
         );
     }

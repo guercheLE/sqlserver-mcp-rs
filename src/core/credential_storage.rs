@@ -163,26 +163,10 @@ pub fn delete_credential(account: &str) -> anyhow::Result<()> {
     }
 }
 
-/// Serializes any test that sets the real `HOME`/`USERPROFILE` env var, or
-/// otherwise depends on the *ambient* one (e.g. by calling
-/// `save_credential`/`load_credential` without going through
-/// `AuthManager::set_credentials`). `std::env::set_var` mutates process-wide
-/// state that every test thread shares, and Rust's default test runner
-/// executes `#[test]` functions concurrently within one process -- without
-/// this lock, one test's `HOME` override (and its tempdir, torn down when
-/// that test returns) can be read mid-flight by an unrelated test running on
-/// another thread at the same time. `tokio::sync::Mutex` rather than
-/// `std::sync::Mutex`: an async caller (e.g. a test that awaits
-/// `AuthManager::login`, which internally calls `save_credential`) must
-/// hold the guard across that `.await`, and holding a `std` mutex guard
-/// across an await point is its own bug (`clippy::await_holding_lock`) --
-/// sync callers use `.blocking_lock()` instead of `.lock().await`.
-#[cfg(test)]
-pub(crate) static HOME_ENV_TEST_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::test_env::EnvGuard;
 
     #[test]
     fn hex_round_trips_arbitrary_bytes() {
@@ -196,13 +180,8 @@ mod tests {
         // `save_credential`/`load_credential`, since the OS keychain (the
         // primary path) may or may not be available in the test
         // environment and this test should be deterministic either way.
-        let _guard = HOME_ENV_TEST_LOCK.blocking_lock();
         let dir = tempfile::tempdir().unwrap();
-        // SAFETY: test-only env mutation, serialized against every other
-        // HOME_ENV_TEST_LOCK holder by the guard above.
-        unsafe {
-            std::env::set_var("HOME", dir.path());
-        }
+        let _env = EnvGuard::set(&[("HOME", Some(dir.path().as_os_str()))]);
 
         save_to_file("test-account", "s3cr3t").unwrap();
         let loaded = load_from_file("test-account").unwrap();

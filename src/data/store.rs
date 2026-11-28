@@ -120,13 +120,24 @@ const ENDPOINT_COLUMNS: &str = "operation_id, path, method, summary, description
 
 /// Registers the `sqlite-vec` extension once per process, via
 /// `sqlite3_auto_extension` — matching the pattern the `sqlite-vec` crate
-/// itself documents for `rusqlite`.
-fn register_vec_extension() {
-    REGISTER_VEC_EXTENSION.call_once(|| unsafe {
-        #[allow(clippy::missing_transmute_annotations)]
-        rusqlite::ffi::sqlite3_auto_extension(Some(std::mem::transmute(
-            sqlite_vec::sqlite3_vec_init as *const (),
-        )));
+/// itself documents for `rusqlite`. Public so tests and the
+/// `sqlserver-mcp-populate-embeddings` binary reuse this single registration
+/// point instead of repeating the FFI call.
+pub fn register_vec_extension() {
+    REGISTER_VEC_EXTENSION.call_once(|| {
+        // SAFETY: `sqlite3_vec_init` is sqlite-vec's C entry point, whose real
+        // signature is exactly the `xEntryPoint` SQLite expects
+        // (`int(sqlite3*, char**, const sqlite3_api_routines*)`); the crate
+        // only exposes it as a bare `fn()`, hence the pointer transmute, which
+        // is the registration the sqlite-vec crate documents for rusqlite.
+        // `sqlite3_auto_extension` is thread-safe, and `call_once` makes this
+        // run exactly once per process.
+        unsafe {
+            #[allow(clippy::missing_transmute_annotations)]
+            rusqlite::ffi::sqlite3_auto_extension(Some(std::mem::transmute(
+                sqlite_vec::sqlite3_vec_init as *const (),
+            )));
+        }
     });
 }
 
@@ -344,12 +355,7 @@ mod tests {
     /// code runs), so this setup is test-only fixture, not production
     /// code these tests exercise.
     fn seeded_store(path: &Path) -> Connection {
-        unsafe {
-            #[allow(clippy::missing_transmute_annotations)]
-            rusqlite::ffi::sqlite3_auto_extension(Some(std::mem::transmute(
-                sqlite_vec::sqlite3_vec_init as *const (),
-            )));
-        }
+        register_vec_extension();
         let conn = Connection::open(path).unwrap();
         conn.execute(
             "CREATE TABLE endpoints (

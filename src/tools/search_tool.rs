@@ -57,12 +57,7 @@ mod tests {
     /// `search_operations` calls the real embedding model rather than
     /// taking a pre-computed vector.
     fn seeded_store() -> Connection {
-        unsafe {
-            #[allow(clippy::missing_transmute_annotations)]
-            rusqlite::ffi::sqlite3_auto_extension(Some(std::mem::transmute(
-                sqlite_vec::sqlite3_vec_init as *const (),
-            )));
-        }
+        crate::data::store::register_vec_extension();
         let conn = Connection::open_in_memory().unwrap();
         conn.execute(
             "CREATE TABLE endpoints (

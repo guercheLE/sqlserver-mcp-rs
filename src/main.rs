@@ -191,8 +191,10 @@ async fn main() -> anyhow::Result<()> {
         Command::Get { operation_id } => cli::get::run(&operation_id).await,
         Command::Call { operation_id, args } => cli::call::run(&operation_id, &args).await,
         Command::Start => {
-            // SAFETY: single-threaded at this point, before `#[tokio::main]`
-            // spawns any concurrent work that would also touch env vars.
+            // SAFETY: no task has been spawned yet and the runtime's idle
+            // worker threads never read or write the environment, so nothing
+            // else touches env vars while these run; config, logging and the
+            // server only read them afterwards, inside `run_harness_server`.
             unsafe {
                 std::env::set_var("SQLSERVER_TRANSPORT", "stdio");
             }
@@ -203,8 +205,10 @@ async fn main() -> anyhow::Result<()> {
             port,
             cors_allow,
         } => {
-            // SAFETY: single-threaded at this point, before `#[tokio::main]`
-            // spawns any concurrent work that would also touch env vars.
+            // SAFETY: no task has been spawned yet and the runtime's idle
+            // worker threads never read or write the environment, so nothing
+            // else touches env vars while these run; config, logging and the
+            // server only read them afterwards, inside `run_harness_server`.
             unsafe {
                 std::env::set_var("SQLSERVER_TRANSPORT", "http");
                 if let Some(host) = &host {

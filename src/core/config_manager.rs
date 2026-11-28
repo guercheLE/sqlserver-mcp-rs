@@ -133,6 +133,8 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    use crate::core::test_env::EnvGuard;
+
     fn base_flags() -> Map<String, Value> {
         json!({ "url": "localhost", "auth_method": "sql_server" })
             .as_object()
@@ -142,6 +144,7 @@ mod tests {
 
     #[test]
     fn applies_built_in_defaults_when_nothing_else_is_set() {
+        let _env = EnvGuard::lock();
         let config = load_config(base_flags()).unwrap();
         assert_eq!(config.log_level, "info");
         assert_eq!(config.rate_limit, 100);
@@ -151,6 +154,7 @@ mod tests {
 
     #[test]
     fn read_only_can_be_disabled_via_cli_flags() {
+        let _env = EnvGuard::lock();
         let mut flags = base_flags();
         flags.insert("read_only".to_string(), json!(false));
         let config = load_config(flags).unwrap();
@@ -159,6 +163,7 @@ mod tests {
 
     #[test]
     fn cli_flags_win_over_everything_else() {
+        let _env = EnvGuard::lock();
         let mut flags = base_flags();
         flags.insert("log_level".to_string(), json!("debug"));
         let config = load_config(flags).unwrap();
@@ -167,6 +172,7 @@ mod tests {
 
     #[test]
     fn missing_required_fields_report_a_configuration_error() {
+        let _env = EnvGuard::lock();
         let err = load_config(Map::new()).unwrap_err();
         assert_eq!(err.code(), "CONFIGURATION_ERROR");
     }
@@ -177,17 +183,8 @@ mod tests {
     /// `read_only` was coerced from string to bool.
     #[test]
     fn trust_server_cert_can_be_set_via_env_var() {
-        // SAFETY: tests in this module run single-threaded within this
-        // process (no other test touches these env vars), and the var is
-        // always removed afterward.
-        unsafe {
-            std::env::set_var("SQLSERVER_TRUST_SERVER_CERT", "false");
-        }
-        let result = load_config(base_flags());
-        unsafe {
-            std::env::remove_var("SQLSERVER_TRUST_SERVER_CERT");
-        }
-        let config = result.unwrap();
+        let _env = EnvGuard::set(&[("SQLSERVER_TRUST_SERVER_CERT", Some("false".as_ref()))]);
+        let config = load_config(base_flags()).unwrap();
         assert!(!config.trust_server_cert);
     }
 
@@ -196,14 +193,8 @@ mod tests {
     /// instead of failing deserialization.
     #[test]
     fn numeric_fields_can_be_set_via_env_var() {
-        unsafe {
-            std::env::set_var("SQLSERVER_SQL_PORT", "14332");
-        }
-        let result = load_config(base_flags());
-        unsafe {
-            std::env::remove_var("SQLSERVER_SQL_PORT");
-        }
-        let config = result.unwrap();
+        let _env = EnvGuard::set(&[("SQLSERVER_SQL_PORT", Some("14332".as_ref()))]);
+        let config = load_config(base_flags()).unwrap();
         assert_eq!(config.sql_port, 14332);
     }
 }

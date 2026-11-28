@@ -78,25 +78,17 @@ pub fn init_logging(otel_layer: Option<BoxedLayer>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::test_env::EnvGuard;
 
     #[test]
     fn defaults_to_info_when_env_var_unset() {
-        // SAFETY: test-only env mutation, single-threaded within this test.
-        unsafe {
-            std::env::remove_var(LOG_LEVEL_ENV_VAR);
-        }
+        let _env = EnvGuard::set(&[(LOG_LEVEL_ENV_VAR, None)]);
         assert_eq!(resolve_log_level(), "info");
     }
 
     #[test]
     fn reads_the_configured_level_from_the_env_var() {
-        // SAFETY: test-only env mutation, single-threaded within this test.
-        unsafe {
-            std::env::set_var(LOG_LEVEL_ENV_VAR, "debug");
-        }
+        let _env = EnvGuard::set(&[(LOG_LEVEL_ENV_VAR, Some("debug".as_ref()))]);
         assert_eq!(resolve_log_level(), "debug");
-        unsafe {
-            std::env::remove_var(LOG_LEVEL_ENV_VAR);
-        }
     }
 }

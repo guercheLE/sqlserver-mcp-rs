@@ -304,12 +304,7 @@ mod tests {
     /// registration comment repetition -- `sqlite3_auto_extension` is
     /// process-global and idempotent for the same function pointer.
     fn seeded_store(path: &Path) -> Connection {
-        unsafe {
-            #[allow(clippy::missing_transmute_annotations)]
-            rusqlite::ffi::sqlite3_auto_extension(Some(std::mem::transmute(
-                sqlite_vec::sqlite3_vec_init as *const (),
-            )));
-        }
+        sqlserver_mcp_catalog::data::store::register_vec_extension();
         let conn = Connection::open(path).unwrap();
         conn.execute(
             "CREATE TABLE endpoints (
