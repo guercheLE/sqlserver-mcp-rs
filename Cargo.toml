@@ -1,6 +1,6 @@
 [package]
 name = "sqlserver-mcp"
-version = "0.7.0"
+version = "0.7.1"
 edition = "2024"
 # Highest `rust-version` among locked dependencies (image, keyring, time).
 rust-version = "1.88"

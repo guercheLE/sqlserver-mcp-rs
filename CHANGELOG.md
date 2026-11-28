@@ -10,7 +10,17 @@ change until the project reaches `1.0.0`.
 
 ## [Unreleased]
 
-Nothing since `v0.7.0` (`HEAD` is the release-bump commit itself).
+Nothing since `v0.7.1` (`HEAD` is the release-bump commit itself).
+
+## [0.7.1] - 2026-11-28
+
+### Fixed
+
+- Release workflow: build `aarch64-apple-darwin` on `macos-latest`. dist's
+  default runner for that target (`macos-14`) is no longer offered by
+  GitHub, so `v0.7.0`'s macOS job was cancelled before starting and its
+  GitHub release (binaries, installers) was never created. `v0.7.0` was
+  also not published to crates.io; 0.7.1 carries the same code changes.
 
 ## [0.7.0] - 2026-11-28
 
