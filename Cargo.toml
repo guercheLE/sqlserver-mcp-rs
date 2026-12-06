@@ -1,6 +1,6 @@
 [package]
 name = "sqlserver-mcp"
-version = "0.7.1"
+version = "1.0.0"
 edition = "2024"
 # Highest `rust-version` among locked dependencies (image, keyring, time).
 rust-version = "1.88"
@@ -54,7 +54,11 @@ path = "src/bin/healthcheck.rs"
 [dependencies]
 tokio = { version = "1", features = ["full"] }
 async-trait = "0.1"
-rmcp = { version = "2", features = ["server", "transport-io", "transport-streamable-http-server"] }
+rmcp = { version = "3", features = ["server", "transport-io", "transport-streamable-http-server", "skills-fs"] }
+# Also used at runtime by `core::skills` (not just tests/examples): the
+# embedded skill catalog is materialized into a temp dir at startup so
+# `rmcp`'s `SkillCatalog::from_dir` has a real directory to load from.
+tempfile = "3"
 axum = "0.8"
 # rustls-tls-native-roots (on top of rustls-tls's webpki-roots) makes
 # rustls also trust certs from the OS trust store, not just Mozilla's
@@ -131,5 +135,5 @@ inherits = "release"
 lto = false
 
 [dev-dependencies]
-tempfile = "3"
 rand = "0.8"
+rmcp = { version = "3", features = ["client"] }

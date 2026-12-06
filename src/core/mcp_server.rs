@@ -4,9 +4,13 @@ use std::sync::Arc;
 
 use rmcp::handler::server::router::prompt::PromptRouter;
 use rmcp::handler::server::router::tool::ToolRouter;
+use rmcp::handler::server::skill_catalog::SkillCatalog;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{
-    CallToolResult, ContentBlock, Implementation, ProtocolVersion, ServerCapabilities, ServerInfo,
+    CallToolResult, ContentBlock, GetSkillRequestParams, GetSkillResult, Implementation,
+    ListResourcesResult, ListSkillsResult, PaginatedRequestParams, ProtocolVersion,
+    ReadResourceDirectoryRequestParams, ReadResourceDirectoryResult, ReadResourceRequestParams,
+    ReadResourceResponse, ServerCapabilities, ServerConfig,
 };
 use rmcp::service::RequestContext;
 use rmcp::transport::stdio;
@@ -20,6 +24,7 @@ use tokio::sync::Mutex;
 use crate::auth::auth_manager::AuthManager;
 use crate::core::config_schema::Config;
 use crate::core::errors::McpifyError;
+use crate::core::skills::build_skill_catalog;
 use crate::data::store::{cached_store_connection, get_endpoint};
 use crate::tools::call_tool::call_operation;
 use crate::tools::get_tool::get_operation;
@@ -72,6 +77,11 @@ pub struct McpifyServer {
     auth_manager: Arc<Mutex<AuthManager>>,
     tool_router: ToolRouter<McpifyServer>,
     prompt_router: PromptRouter<McpifyServer>,
+    /// SEP-2640 Skills extension catalog — same guided-workflow content
+    /// as `prompt_router`'s, served through `skills/list`/`skills/get`/
+    /// `resources/read` instead, for clients that discover skills rather
+    /// than explicit prompts. See `core::skills`.
+    skills: Arc<SkillCatalog>,
 }
 
 #[tool_router]
@@ -90,6 +100,12 @@ impl McpifyServer {
             auth_manager,
             tool_router: Self::tool_router(),
             prompt_router: Self::prompt_router(),
+            // Nine small, fixed, embedded markdown files — the only
+            // realistic failure here is an unusable filesystem (no
+            // writable temp dir), which would make this server
+            // unusable anyway, so this fails fast at startup rather
+            // than silently running without Skills support.
+            skills: build_skill_catalog().expect("failed to build embedded MCP skill catalog"),
         }
     }
 
@@ -196,11 +212,13 @@ impl McpifyServer {
 #[tool_handler(router = self.tool_router.clone())]
 #[prompt_handler(router = self.prompt_router.clone())]
 impl ServerHandler for McpifyServer {
-    fn get_info(&self) -> ServerInfo {
-        ServerInfo::new(
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(
             ServerCapabilities::builder()
                 .enable_tools()
                 .enable_prompts()
+                .enable_resources()
+                .enable_skills_with_directory_read()
                 .build(),
         )
         .with_server_info(Implementation::from_build_env())
@@ -208,10 +226,57 @@ impl ServerHandler for McpifyServer {
         .with_instructions(
             "Exposes exactly 3 tools -- search, get, call -- backed by an embedded \
              semantic database, so you never need the full API surface in context. \
-             Also exposes MCP prompts -- start with the `sqlserver-workflow` prompt \
-             for guided, multi-step help with common SQL Server operational tasks."
+             Also exposes the same guided, multi-step SQL Server workflows two ways: \
+             as MCP prompts (start with `sqlserver`) and as MCP Skills (start with \
+             the `sqlserver` skill) -- use whichever your client supports."
                 .to_string(),
         )
+    }
+
+    // SEP-2640 Skills extension + the `resources` primitive it rides on —
+    // all delegated to `self.skills` (see `core::skills`).
+
+    async fn list_skills(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ListSkillsResult, McpError> {
+        Ok(self.skills.list_skills())
+    }
+
+    async fn get_skill(
+        &self,
+        request: GetSkillRequestParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<GetSkillResult, McpError> {
+        self.skills.get_skill(&request.uri)
+    }
+
+    async fn read_resource_directory(
+        &self,
+        request: ReadResourceDirectoryRequestParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ReadResourceDirectoryResult, McpError> {
+        self.skills.read_resource_directory(&request.uri)
+    }
+
+    async fn list_resources(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ListResourcesResult, McpError> {
+        Ok(ListResourcesResult::with_all_items(self.skills.resources()))
+    }
+
+    async fn read_resource(
+        &self,
+        request: ReadResourceRequestParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ReadResourceResponse, McpError> {
+        self.skills
+            .read_resource(&request.uri)
+            .map(Into::into)
+            .ok_or_else(|| McpError::resource_not_found(request.uri, None))
     }
 }
 
@@ -283,5 +348,66 @@ mod tests {
         assert!(info.capabilities.tools.is_some());
         assert!(info.capabilities.prompts.is_some());
         assert!(info.instructions.unwrap().contains("exactly 3 tools"));
+    }
+
+    #[test]
+    fn get_info_advertises_resources_and_skills() {
+        let info = server().get_info();
+        assert!(info.capabilities.resources.is_some());
+        assert!(info.capabilities.skills().is_some());
+    }
+
+    #[derive(Debug, Clone, Default)]
+    struct TestClient;
+
+    impl rmcp::ClientHandler for TestClient {}
+
+    #[tokio::test]
+    async fn skills_catalog_lists_and_serves_every_workflow() {
+        tokio::time::timeout(
+            std::time::Duration::from_secs(30),
+            skills_catalog_lists_and_serves_every_workflow_inner(),
+        )
+        .await
+        .expect("skills catalog test timed out after 30s");
+    }
+
+    async fn skills_catalog_lists_and_serves_every_workflow_inner() {
+        let (server_transport, client_transport) = tokio::io::duplex(64 * 1024);
+        let server_task = tokio::spawn(async move {
+            server().serve(server_transport).await?.waiting().await?;
+            anyhow::Ok(())
+        });
+        let client = TestClient.serve(client_transport).await.unwrap();
+
+        let skills = client.list_all_skills().await.unwrap();
+        assert_eq!(skills.len(), 9);
+        let master = skills
+            .iter()
+            .find(|skill| skill.frontmatter.name == "sqlserver")
+            .expect("the master `sqlserver` skill should be in the catalog");
+
+        let got = client
+            .get_skill(GetSkillRequestParams::new(master.uri.clone()))
+            .await
+            .unwrap();
+        assert_eq!(got.skill.frontmatter.name, "sqlserver");
+
+        let resource = client
+            .read_resource(ReadResourceRequestParams::new(master.uri.clone()))
+            .await
+            .unwrap();
+        let text = resource.contents.into_iter().find_map(|c| match c {
+            rmcp::model::ResourceContents::TextResourceContents { text, .. } => Some(text),
+            _ => None,
+        });
+        assert!(text.unwrap().contains("name: \"sqlserver\""));
+
+        drop(client);
+        tokio::time::timeout(std::time::Duration::from_secs(2), server_task)
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
     }
 }

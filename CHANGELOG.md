@@ -2,15 +2,35 @@
 
 All notable changes to this project are documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-This project uses tag-driven releases (`chore(release): bump version to X.Y.Z`
-commits, each matched by a `vX.Y.Z` tag) rather than Semantic Versioning
-guarantees pre-1.0 — treat every bump as potentially containing a breaking
-change until the project reaches `1.0.0`.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
+as of `1.0.0`. Releases are tag-driven (`chore(release): bump version to X.Y.Z`
+commits, each matched by a `vX.Y.Z` tag).
 
 ## [Unreleased]
 
-Nothing since `v0.7.1` (`HEAD` is the release-bump commit itself).
+## [1.0.0] - 2026-12-06
+
+### Added
+
+- MCP Skills extension (SEP-2640) support: the same nine guided workflows
+  already served as MCP prompts (`sqlserver`, `sqlserver-sql-agent-jobs`,
+  `sqlserver-schema-exploration`, `sqlserver-indexes-constraints`,
+  `sqlserver-security-provisioning`, `sqlserver-server-administration`,
+  `sqlserver-performance-diagnostics`, `sqlserver-blocking-and-locks`,
+  `sqlserver-index-tuning-recommendations`) are now also discoverable
+  through `skills/list`/`skills/get` and served via `resources/read`. The
+  MCP prompts are unchanged for clients that don't speak Skills. Backed by
+  a new `resources` server capability.
+
+### Changed
+
+- **Breaking:** `rmcp` 2.2 → 3.12 (`ServerInfo` → `ServerConfig` rename
+  only; no other breakage found). Major version bump to mark the point
+  where this project starts following Semantic Versioning guarantees.
+  No Elicitation gate was needed here: the generic `call` tool already
+  fails closed on every writable-kind operation via the server-wide
+  `read_only` config default.
 
 ## [0.7.1] - 2026-11-28
 
